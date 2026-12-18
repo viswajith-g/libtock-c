@@ -20,31 +20,31 @@ static uint8_t block_data[YM_BLOCK_SIZE_LONG];
 
 uint32_t ymodem_offset = 0;
 
-static void ymodem_file_started_callback(uint32_t filesize) {
-  int ret;
+static bool ymodem_file_started_callback(uint32_t filesize) {
   printf("[AppLoader] ymodem started app size %" PRIu32 "!\n", filesize);
-
   ymodem_offset = 0;
 
-  ret = libtocksync_app_loader_setup(filesize);
+  int ret = libtocksync_app_loader_setup(filesize);
   if (ret != RETURNCODE_SUCCESS) {
     printf("[AppLoader] Error: Setup Failed: %d.\n", ret);
-    return;
+    return false;
   }
+  return true;
 }
 
-static void ymodem_block_received_callback(uint8_t* buffer, uint32_t len) {
-  int ret;
-  printf("[AppLoader] ymodem writing block [%" PRIu32 ":%" PRIu32 "]\n", ymodem_offset, ymodem_offset + len);
+static bool ymodem_block_received_callback(uint8_t* buffer, uint32_t len) {
+  printf("[AppLoader] ymodem writing block [%" PRIu32 ":%" PRIu32 "]\n",
+         ymodem_offset, ymodem_offset + len);
 
-  ret = libtocksync_app_loader_write(ymodem_offset, len, buffer);
+  int ret = libtocksync_app_loader_write(ymodem_offset, len, buffer);
   if (ret != 0) {
     printf("[AppLoader] Error: Failed writing data to flash at address: 0x%" PRIx32 "\n", ymodem_offset);
     printf("[AppLoader] Error: %s (%d)\n", tock_strrcode(ret), ret);
-    return;
+    return false;
   }
 
   ymodem_offset += len;
+  return true;
 }
 
 static void ymodem_file_received_callback(void) {

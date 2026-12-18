@@ -49,6 +49,12 @@ static void ym_write_byte(uint8_t b) {
   libtocksync_ymodem_write(&b, 1, &written);
 }
 
+static void ym_cancel(void) {
+  // Two CANs are sent so the receiver does not abort on an unintended CAN byte.
+  ym_write_byte(YM_CAN);
+  ym_write_byte(YM_CAN);
+}
+
 // CRC-16/XMODEM: poly 0x1021, initial value 0, no reflection, no final XOR.
 // This is the CRC variant YMODEM's "CRC mode" uses.
 static uint16_t ym_crc16(const uint8_t* data, uint32_t len) {
@@ -205,9 +211,12 @@ static bool ym_receive_file(uint32_t filesize, uint8_t* block_data, ymodem_cb_bl
     total_received += copy_len;
 
     expected_block++; // Wraps at 256, matching the protocol's block numbering.
-    ym_write_byte(YM_ACK);
 
-    cb_block_received(block_data, copy_len);
+    if (!cb_block_received(block_data, copy_len)) {
+      ym_cancel();
+      return false;
+    }
+    ym_write_byte(YM_ACK);
   }
   if (filesize > 0 && total_received != filesize) {
     printf("ymodem: WARNING size mismatch\n");
@@ -229,7 +238,11 @@ void ymodem_start(uint8_t* block_data, ymodem_cb_file_started cb_file_started,
       break;
     }
 
-    cb_file_started(filesize);
+    if (!cb_file_started(filesize)) {
+      ym_cancel();
+      printf("ymodem: App rejected\n");
+      break;
+    }
 
     if (!ym_receive_file(filesize, block_data, cb_block_received)) {
       printf("ymodem: transfer of \"%s\" failed\n", filename);
